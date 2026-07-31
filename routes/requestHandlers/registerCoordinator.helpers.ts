@@ -3,8 +3,9 @@ import { branchTable } from "../../schemas/branch-schema";
 import { CoordinatorInsertEntity, coordinatorsTable } from "../../schemas/coordinators-schema";
 import { genderTable } from "../../schemas/gender-schema";
 import { lodgeOptionTable } from "../../schemas/lodgeOption-schema";
-import { eq, ilike } from "drizzle-orm";
+import { eq, ilike, isNotNull } from "drizzle-orm";
 import { capitalize, logDbError, sendEmail } from "../../util/helpers";
+import { BranchName, CampFamily, fetchFamilyRows, GenderName } from "./registerCamperHelpers";
 
 
 interface CoordinatorDetails {
@@ -290,4 +291,129 @@ export const sendMailCoordRegConfirmation = async (
         );
     }
     return false;
+}
+
+
+export interface UnadoptedCoordinator {
+    coordId: number;
+    genderName: GenderName;
+    branchName: BranchName;
+}
+
+export const toUnadoptedCoordinator = (
+    details: RegisteredCoordinatorDetails
+): UnadoptedCoordinator => ({
+    coordId: details.coordinatorId,
+    genderName: details.genderName as GenderName,
+    branchName: details.branchName as BranchName,
+});
+
+
+const whichFamilyIsLacking = (
+    coord: UnadoptedCoordinator,
+    families: CampFamily[],
+): CampFamily | null => {
+    if (families.length === 0) return null;
+
+    const sortedFamilies = families
+        .map(f => ({
+            family: f,
+            count: f.howManyCoord(coord),
+            size: f.coordinators.length
+        }))
+        .sort((a, b) => {
+            if (a.count !== b.count) return a.count - b.count;
+            return a.size - b.size;
+        });
+
+    return sortedFamilies[0].family;
+}
+
+
+const fetchAdoptedCoordinators = async () => {
+    try {
+        return await ycDb
+            .select({
+                coordinatorId: coordinatorsTable.coordinatorId,
+                genderName: genderTable.genderName,
+                branchName: branchTable.branchName,
+                familyId: coordinatorsTable.familyId,
+            })
+            .from(coordinatorsTable)
+            .innerJoin(
+                genderTable,
+                eq(coordinatorsTable.genderId, genderTable.genderId)
+            )
+            .innerJoin(
+                branchTable,
+                eq(coordinatorsTable.branchId, branchTable.branchId)
+            )
+            .where(
+                isNotNull(coordinatorsTable.familyId)
+            );
+    } catch (e) {
+        logDbError("couldn't fetch adopted coordinators", e);
+    }
+    return null;
+};
+
+
+
+const getCoordCampFamilies = async (): Promise<CampFamily[] | null> => {
+    const familyRows = await fetchFamilyRows();
+    if (familyRows == null) return null;
+
+    const coordRows = await fetchAdoptedCoordinators();
+    if (coordRows == null) return null;
+
+    return familyRows.map(f => new CampFamily(
+        f.familyId,
+        [], // campers are not needed for assigning coordinators
+        coordRows
+            .filter(m => m.familyId === f.familyId)
+            .map(m => ({
+                coordId: m.coordinatorId,
+                genderName: m.genderName as GenderName,
+                branchName: m.branchName as BranchName,
+            }))
+    ));
+};
+
+export const addCoordinatorToFamily = async (
+    coord: UnadoptedCoordinator
+): Promise<boolean> => {
+    const campFamilies = await getCoordCampFamilies();
+    if (campFamilies == null) {
+        console.log(`list of camp families is null`);
+        return false;
+    }
+
+    const family = whichFamilyIsLacking(
+        coord, 
+        campFamilies
+    );
+    if (family == null) {
+        return false;
+    }
+
+    try {
+        const queryRes = await ycDb
+            .update(coordinatorsTable)
+            .set({ familyId: family.id })
+            .where(
+                eq(
+                    coordinatorsTable.coordinatorId,
+                    coord.coordId,
+                )
+            );
+
+        return queryRes.rowCount === 1;
+    } catch (e) {
+        logDbError(
+            `couldn't assign coordinator ${coord.coordId} to family ${family.id}`,
+            e
+        );
+    }
+    return false;
+
 }

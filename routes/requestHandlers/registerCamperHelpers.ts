@@ -7,6 +7,7 @@ import { eq, ilike, isNotNull, isNull } from "drizzle-orm";
 import { capitalize, logDbError, sendEmail } from "../../util/helpers";
 import { genderTable } from "../../schemas/gender-schema";
 import { familyTable } from "../../schemas/family-schema";
+import { UnadoptedCoordinator } from "./registerCoordinator.helpers";
 
 
 interface CamperDetails {
@@ -366,14 +367,18 @@ export const toUnadoptedCamper = (
 export class CampFamily {
     id: number;
     members: UnadoptedCamper[];
+    coordinators: UnadoptedCoordinator[];
     
     constructor(
         id: number,
         members: UnadoptedCamper[],
+        coordinators: UnadoptedCoordinator[],
     ) {
         this.id = id;
         this.members = members;
+        this.coordinators = coordinators;
     }
+
 
     addMember(
         unadoptedCamper: UnadoptedCamper,
@@ -383,6 +388,12 @@ export class CampFamily {
         );
     }
 
+    addCoordinator(
+        coordinator: UnadoptedCoordinator,
+    ) {
+        this.coordinators.push(coordinator);
+    }
+
     howMany(
         unadoptedCamper: UnadoptedCamper
     ): number {
@@ -390,6 +401,15 @@ export class CampFamily {
             m.genderName === unadoptedCamper.genderName &&
             m.fellowshipName === unadoptedCamper.fellowshipName &&
             m.branchName === unadoptedCamper.branchName
+        ).length;
+    }
+
+    howManyCoord(
+        coord: UnadoptedCoordinator,
+    ): number {
+        return this.coordinators.filter(m =>
+            m.genderName === coord.genderName &&
+            m.branchName === coord.branchName
         ).length;
     }
 }
@@ -416,7 +436,7 @@ const whichFamilyIsLacking = (
 }
 
 
-const fetchFamilyRows = async () => {
+export const fetchFamilyRows = async () => {
     try {
         return await ycDb
             .select()
@@ -480,7 +500,8 @@ const getCampFamilies = async (): Promise<CampFamily[] | null> => {
                 genderName: m.genderName as GenderName,
                 fellowshipName: m.fellowshipName as FellowshipName,
                 branchName: m.branchName as BranchName,
-            }))
+            })),
+        [] // coordinators are not needed for assigning campers to families.
     ));
 };
 

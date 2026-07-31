@@ -1,4 +1,4 @@
-import { checkCoordEmailExists, registerCoordinator, RegisteredCoordinatorDetails, sendMailCoordRegConfirmation, validateCoordinatorDetails } from "./registerCoordinator.helpers";
+import { addCoordinatorToFamily, checkCoordEmailExists, registerCoordinator, RegisteredCoordinatorDetails, sendMailCoordRegConfirmation, toUnadoptedCoordinator, validateCoordinatorDetails } from "./registerCoordinator.helpers";
 import { Request, Response } from "express";
 
 
@@ -59,6 +59,12 @@ type RegisterCoordinatorResponse =
                     }
                 })
         }
+
+        await addCoordinatorToFamily(
+            toUnadoptedCoordinator(
+                registeredCoordinatorDetails
+            )
+        );
     
         res
             .status(200)
