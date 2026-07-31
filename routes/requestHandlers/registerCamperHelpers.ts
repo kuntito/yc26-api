@@ -3,7 +3,7 @@ import { branchTable } from "../../schemas/branch-schema";
 import { fellowshipTable } from "../../schemas/fellowship-schema";
 import { RegistrantInsertEntity, registrantsTable } from "../../schemas/registrants-schema";
 import { unitTable } from "../../schemas/unit-schema";
-import { eq, ilike, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, ilike, isNotNull, isNull } from "drizzle-orm";
 import { capitalize, logDbError, sendEmail } from "../../util/helpers";
 import { genderTable } from "../../schemas/gender-schema";
 import { familyTable } from "../../schemas/family-schema";
@@ -475,7 +475,10 @@ const fetchAdoptedCampers = async () => {
                 eq(registrantsTable.branchId, branchTable.branchId)
             )
             .where(
-                isNotNull(registrantsTable.familyId)
+                and(
+                    isNotNull(registrantsTable.familyId),
+                    eq(registrantsTable.isAvailable, true),
+                )
             );
     } catch (e) {
         logDbError("couldn't fetch adopted campers", e);

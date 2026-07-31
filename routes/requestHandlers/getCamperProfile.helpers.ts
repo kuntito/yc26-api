@@ -23,12 +23,13 @@ export type GetCamperProfileResult =
         details: CoordinatorDetails 
     }
     | { kind: 'no record' }
+    | { kind: 'duplicate' }
     | { kind: 'db error' }
-
 
 export const getProfile = async (
     email: string,
 ): Promise<GetCamperProfileResult> => {
+    
     const coordProfile = await getCoordinatorProfile(email);
 
     if (coordProfile != null) {
@@ -39,8 +40,47 @@ export const getProfile = async (
         };
     }
 
-    return getCamperProfile(email);
+    const camperProfile = await getCamperProfile(email);
+    if (camperProfile.kind === 'has record') {
+        return camperProfile;
+    }    
+
+    const isDuplicate = await checkEmailExistsButUnavailable(email);
+    if (isDuplicate) {
+        return { kind: 'duplicate' };
+    }
+    return { kind: 'no record' };
 }
+
+
+export const checkEmailExistsButUnavailable = async (
+    email: string,
+): Promise<boolean> => {
+    try {
+        const rows = await ycDb
+            .select({
+                email: registrantsTable.email,
+            })
+            .from(registrantsTable)
+            .where(
+                and(
+                    ilike(registrantsTable.email, email),
+                    eq(registrantsTable.isAvailable, false),
+                )
+            )
+            .limit(1);
+
+        console.log('checked is duplicate');
+            
+        return rows.length > 0;
+    } catch (e) {
+        logDbError(
+            `couldn't check if email is unavailable, ${email}`,
+            e,
+        );
+    }
+    return false;
+};
 
 
 const getCoordinatorProfile = async (

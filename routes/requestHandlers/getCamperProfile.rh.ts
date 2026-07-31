@@ -57,6 +57,13 @@ const getCamperProfileRh = async (
     const camperProfileRes = await getProfile(camperMail as string);
 
     switch(camperProfileRes.kind) {
+        case 'duplicate':
+            return res
+                .status(409)
+                .json({
+                    success: false,
+                    clientMessage: "double registration flagged, use last email.",
+                });
         case 'no record':
             return res
                 .status(404)
