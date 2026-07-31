@@ -15,11 +15,15 @@ export type CamperProfile = {
     familyName: string | null;
     familyInfoMdText: string | null;
 }
-
 type CamperProfileResponse = 
     | {
         success: true;
+        type: "camper";
         profile: CamperProfile;
+    }
+    | {
+        success: true;
+        type: "coordinator";
     }
     | {
         success: false;
@@ -63,6 +67,7 @@ const getCamperProfileRh = async (
                 .status(200)
                 .json({
                     success: true,
+                    type: 'camper',
                     profile: camperProfileRes.profile
                 })
     }
