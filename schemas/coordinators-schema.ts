@@ -2,6 +2,7 @@ import { pgTable, serial, text, integer } from "drizzle-orm/pg-core";
 import { genderTable } from "./gender-schema";
 import { branchTable } from "./branch-schema";
 import { lodgeOptionTable } from "./lodgeOption-schema";
+import { familyTable } from "./family-schema";
 
 export const coordinatorsTN = "coordinators";
 export const coordinatorsTable = pgTable(coordinatorsTN, {
@@ -23,6 +24,8 @@ export const coordinatorsTable = pgTable(coordinatorsTN, {
     lodgeOptionId: integer("lodge_option_id")
         .notNull()
         .references(() => lodgeOptionTable.lodgeOptionId),
+    familyId: integer("family_id")
+        .references(() => familyTable.familyId),
 });
 
 export type CoordinatorEntity = typeof coordinatorsTable.$inferSelect;

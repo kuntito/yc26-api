@@ -1,6 +1,5 @@
 import { Request, Response } from "express";
-import { RegisteredCamperDetails } from "./registerCamperHelpers";
-import { getCamperProfile } from "./getCamperProfile.helpers";
+import { getProfile } from "./getCamperProfile.helpers";
 
 export type CamperProfile = {
     camperId: number;
@@ -15,6 +14,15 @@ export type CamperProfile = {
     familyName: string | null;
     familyInfoMdText: string | null;
 }
+
+export type CoordinatorDetails = {
+    coordinatorId: number;
+    firstName: string;
+    lastName: string;
+    familyName: string | null;
+    familyInfoMdText: string | null;
+}
+
 type CamperProfileResponse = 
     | {
         success: true;
@@ -24,6 +32,7 @@ type CamperProfileResponse =
     | {
         success: true;
         type: "coordinator";
+        details: CoordinatorDetails;
     }
     | {
         success: false;
@@ -45,7 +54,7 @@ const getCamperProfileRh = async (
             });
     }
 
-    const camperProfileRes = await getCamperProfile(camperMail as string);
+    const camperProfileRes = await getProfile(camperMail as string);
 
     switch(camperProfileRes.kind) {
         case 'no record':
@@ -63,13 +72,23 @@ const getCamperProfileRh = async (
                     clientMessage: `sumn' wrong.`
                 })
         case 'has record':
-            return res
-                .status(200)
-                .json({
-                    success: true,
-                    type: 'camper',
-                    profile: camperProfileRes.profile
-                })
+            if (camperProfileRes.type === 'camper') {
+                return res
+                    .status(200)
+                    .json({
+                        success: true,
+                        type: 'camper',
+                        profile: camperProfileRes.profile
+                    });
+            } else {
+                return res
+                    .status(200)
+                    .json({
+                        success: true,
+                        type: 'coordinator',
+                        details: camperProfileRes.details,
+                    });
+            }
     }
 }
 

@@ -5,18 +5,86 @@ import { fellowshipTable } from "../../schemas/fellowship-schema";
 import { genderTable } from "../../schemas/gender-schema";
 import { registrantsTable } from "../../schemas/registrants-schema";
 import { unitTable } from "../../schemas/unit-schema";
-import { CamperProfile } from "./getCamperProfile.rh";
+import { CamperProfile, CoordinatorDetails } from "./getCamperProfile.rh";
 import { logDbError } from "../../util/helpers";
 import { familyTable } from "../../schemas/family-schema";
+import { coordinatorsTable } from "../../schemas/coordinators-schema";
 
 
 export type GetCamperProfileResult =
-    | { kind: 'has record', profile: CamperProfile }
+    | { 
+        kind: 'has record', 
+        type: 'camper',
+        profile: CamperProfile 
+    }
+    | { 
+        kind: 'has record', 
+        type: 'coordinator',
+        details: CoordinatorDetails 
+    }
     | { kind: 'no record' }
     | { kind: 'db error' }
 
 
-export const getCamperProfile = async (
+export const getProfile = async (
+    email: string,
+): Promise<GetCamperProfileResult> => {
+    const coordProfile = await getCoordinatorProfile(email);
+
+    if (coordProfile != null) {
+        return {
+            kind: 'has record',
+            type: 'coordinator',
+            details: coordProfile,
+        };
+    }
+
+    return getCamperProfile(email);
+}
+
+
+const getCoordinatorProfile = async (
+    email: string,
+): Promise<CoordinatorDetails | null> => {
+    try {
+        const rows = await ycDb
+            .select({
+                coordinatorId: coordinatorsTable.coordinatorId,
+                firstName: coordinatorsTable.firstName,
+                lastName: coordinatorsTable.lastName,
+                familyName: familyTable.familyName,
+                familyInfoMdText: familyTable.familyInfo,
+            })
+            .from(coordinatorsTable)
+            .leftJoin(
+                familyTable,
+                eq(
+                    coordinatorsTable.familyId,
+                    familyTable.familyId,
+                )
+            )
+            .where(
+                ilike(
+                    coordinatorsTable.email,
+                    email,
+                )
+            )
+            .limit(1);
+
+        if (rows.length === 0) return null;
+
+        return rows[0];
+    } catch (e) {
+        logDbError(
+            `couldn't fetch coordinator profile, email=${email}`,
+            e,
+        );
+    }
+    return null;
+}
+
+
+const getCamperProfile = async (
     camperMail: string,
 ): Promise<GetCamperProfileResult> => {
     try {
@@ -90,6 +158,7 @@ export const getCamperProfile = async (
 
         return {
             kind: 'has record',
+            type: 'camper',
             profile: rows[0],
         };
     } catch (e) {
