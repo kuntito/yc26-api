@@ -6,7 +6,8 @@ export const unitTable = pgTable(unitTableName, {
         .primaryKey(),
     unitName: text("name")
         .notNull(),
-    unitDuties: text("duties")
+    unitDuties: text("duties"),
+    groupChatLink: text("group_chat_link")
 });
 
 export type UnitEntity = typeof unitTable.$inferSelect;

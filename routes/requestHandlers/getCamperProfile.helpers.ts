@@ -138,6 +138,7 @@ const getCamperProfile = async (
                 fellowshipName: fellowshipTable.fellowshipName,
                 unitName: unitTable.unitName,
                 unitDutiesMdText: unitTable.unitDuties,
+                unitGroupChatLink: unitTable.groupChatLink,
                 isRegPhoneNumber: sql<boolean>`${registrantsTable.phoneNumber} IS NOT NULL`,
                 familyName: familyTable.familyName,
                 familyInfoMdText: familyTable.familyInfo,
