@@ -4,6 +4,7 @@ import { branchTable } from "./branch-schema";
 import { fellowshipTable } from "./fellowship-schema";
 import { unitTable } from "./unit-schema";
 import { familyTable } from "./family-schema";
+import { dormTable } from "./dorm-schema";
 
 export const registrantsTN = "registrants";
 export const registrantsTable = pgTable(registrantsTN, {
@@ -31,6 +32,8 @@ export const registrantsTable = pgTable(registrantsTN, {
     phoneNumber: text("phone_number"),
     familyId: integer("family_id")
         .references(() => familyTable.familyId),
+    dormId: integer("dorm_id")
+        .references(() => dormTable.dormId),
     isAvailable: boolean("is_available")
         .notNull()
         .default(true),
