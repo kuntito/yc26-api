@@ -368,6 +368,7 @@ const getCoordCampFamilies = async (): Promise<CampFamily[] | null> => {
 
     return familyRows.map(f => new CampFamily(
         f.familyId,
+        f.familyName,
         [], // campers are not needed for assigning coordinators
         coordRows
             .filter(m => m.familyId === f.familyId)

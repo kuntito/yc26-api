@@ -1,5 +1,5 @@
 import { Request, Response } from "express";
-import { addCamperToFamily, checkEmailExists, registerCamper, RegisteredCamperDetails, sendMailRegConfirmation, toUnadoptedCamper, validateCamperDetails } from "./registerCamperHelpers";
+import { assignCamperRoom, addCamperToFamily, checkEmailExists, registerCamper, RegisteredCamperDetails, sendMailRegConfirmation, toUnadoptedCamper, validateCamperDetails } from "./registerCamperHelpers";
 import { broadcastNewRegistrant } from "../../server";
 
 type RegisterCamperResponse = 
@@ -66,11 +66,18 @@ const registerCamperRh = async (
 
 
     
-    await addCamperToFamily(
+    const camperFamilyName = await addCamperToFamily(
         toUnadoptedCamper(
             registeredCamperDetails
         )
     );
+
+    if (camperFamilyName != null) {        
+        await assignCamperRoom(
+            registeredCamperDetails,
+            camperFamilyName,
+        );
+    }
 
     res
         .status(200)

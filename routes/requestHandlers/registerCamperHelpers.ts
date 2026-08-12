@@ -6,8 +6,9 @@ import { unitTable } from "../../schemas/unit-schema";
 import { and, eq, ilike, isNotNull, isNull } from "drizzle-orm";
 import { capitalize, logDbError, sendEmail } from "../../util/helpers";
 import { genderTable } from "../../schemas/gender-schema";
-import { familyTable } from "../../schemas/family-schema";
+import { familyTable, familyTableName } from "../../schemas/family-schema";
 import { UnadoptedCoordinator } from "./registerCoordinator.helpers";
+import { dormTable } from "../../schemas/dorm-schema";
 
 
 interface CamperDetails {
@@ -344,6 +345,7 @@ export const sendMailRegConfirmation = async (
 export type GenderName = "male" | "female";
 export type FellowshipName = "Single" | "Teenager";
 export type BranchName = "Oyo" | "Lagos" | "Kwara" | "Kogi" | "Ogun" | "Edo";
+export type FamilyName = "Jephthah" | "Gideon" | "Abner" | "Esther" | "Abigail" | "Nehemiah";
 
 
 export interface UnadoptedCamper {
@@ -366,15 +368,18 @@ export const toUnadoptedCamper = (
 
 export class CampFamily {
     id: number;
+    name: string;
     members: UnadoptedCamper[];
     coordinators: UnadoptedCoordinator[];
     
     constructor(
         id: number,
+        name: string,
         members: UnadoptedCamper[],
         coordinators: UnadoptedCoordinator[],
     ) {
         this.id = id;
+        this.name = name;
         this.members = members;
         this.coordinators = coordinators;
     }
@@ -496,6 +501,7 @@ const getCampFamilies = async (): Promise<CampFamily[] | null> => {
 
     return familyRows.map(f => new CampFamily(
         f.familyId,
+        f.familyName,
         memberRows
             .filter(m => m.familyId === f.familyId)
             .map(m => ({
@@ -508,14 +514,19 @@ const getCampFamilies = async (): Promise<CampFamily[] | null> => {
     ));
 };
 
+/**
+ * on success, returns the family name.
+ * 
+ * else null
+ */
 export const addCamperToFamily = async (
     camper: UnadoptedCamper,
-): Promise<boolean> => {
+): Promise<string | null> => {
 
     const campFamilies = await getCampFamilies();
     if (campFamilies == null) {
         console.log(`list of camp families is null`);
-        return false;
+        return null;
     }
 
     const family = whichFamilyIsLacking(
@@ -523,7 +534,7 @@ export const addCamperToFamily = async (
         campFamilies
     );
     if (family == null) {
-        return false;
+        return null;
     }
     
     try {
@@ -537,12 +548,238 @@ export const addCamperToFamily = async (
                 )
             );
 
-        return queryRes.rowCount === 1;
+        return queryRes.rowCount === 1 ? family.name : null;
     } catch (e) {
         logDbError(
             `couldn't assign camper ${camper.camperId} to family ${family.id}`,
             e
         );
     }
+    return null;
+}
+
+interface MaleUnhousedCamper {
+    camperId: number;
+    fellowshipName: FellowshipName;
+    branchName: BranchName;
+    familyName: FamilyName;
+}
+
+
+class MaleDorm {
+    id: number;
+    occupants: MaleUnhousedCamper[];
+    
+    constructor(
+        id: number,
+        occupant: MaleUnhousedCamper[]
+    ) {
+        this.id = id;
+        this.occupants = occupant;
+    }
+    
+    addOccupant(
+        camper: MaleUnhousedCamper
+    ) {
+        this.occupants.push(
+            camper
+        );
+    }
+    
+    howMany(
+        maleUnhousedCamper: MaleUnhousedCamper
+    ): number {
+        return this.occupants.filter(o =>
+            o.branchName === maleUnhousedCamper.branchName &&
+            o.familyName === maleUnhousedCamper.familyName &&
+            o.fellowshipName === maleUnhousedCamper.fellowshipName
+        ).length;
+    }
+}
+
+// TODO matches db entry at time of writing
+const idMaleGender = 1;
+
+const fetchHousedMaleCampers = async () => {
+    try {
+        return await ycDb
+            .select({
+                camperId: registrantsTable.registrantId,
+                fellowshipName: fellowshipTable.fellowshipName,
+                branchName: branchTable.branchName,
+                familyName: familyTable.familyName,
+                dormId: registrantsTable.dormId,
+            })
+            .from(registrantsTable)
+            .innerJoin(
+                fellowshipTable,
+                eq(registrantsTable.fellowshipId, fellowshipTable.fellowshipId)
+            )
+            .innerJoin(
+                branchTable,
+                eq(registrantsTable.branchId, branchTable.branchId)
+            )
+            .innerJoin(
+                familyTable,
+                eq(registrantsTable.familyId, familyTable.familyId)
+            )
+            .where(
+                and(
+                    eq(registrantsTable.genderId, idMaleGender),
+                    isNotNull(registrantsTable.dormId),
+                    eq(registrantsTable.isAvailable, true),
+                )
+            );
+    } catch (e) {
+        logDbError(
+            "couldn't fetch housed male campers",
+            e
+        );
+    }
+    return null;
+};
+
+
+const getMaleDorms = async (
+
+): Promise<MaleDorm[] | null> => {
+    try {
+        const dormRows = await ycDb
+            .select()
+            .from(dormTable)
+            .where(
+                eq(
+                    dormTable.genderId,
+                    idMaleGender
+                )
+            );
+
+        const housedMaleCampers = await fetchHousedMaleCampers();
+        if (housedMaleCampers == null) return null;
+
+        return dormRows.map(
+            d => new MaleDorm(
+                d.dormId,
+                housedMaleCampers
+                    .filter(c => c.dormId === d.dormId)
+                    .map(c => ({
+                        camperId: c.camperId,
+                        fellowshipName: c.fellowshipName as FellowshipName,
+                        branchName: c.branchName as BranchName,
+                        familyName: c.familyName as FamilyName
+                    }))
+            )
+        );
+    } catch (e) {
+        logDbError(
+            "couldn't fetch male dorms",
+            e
+        );
+    }
+
+    return null;
+}
+
+/**
+ * finds the best dorm for a camper.
+ * 
+ * picks the dorm with the fewest campers like them.
+ * "like them" means same branch, family, and fellowship.
+ * 
+ * if there's a tie, smallest dorm wins.
+ * if still tied, returns any of the smallest dorms.
+ */
+const whichDormFitsCamper = (
+    camper: MaleUnhousedCamper,
+    maleDorms: MaleDorm[],
+): MaleDorm | null => {
+    if (maleDorms.length === 0) return null;
+    
+    const sortedMaleDorms = maleDorms
+        .map(d => ({
+            dorm: d,
+            noOfSameCamper: d.howMany(camper),
+            numberInDorm: d.occupants.length,
+        }))
+        .sort((a, b) => {
+            if (a.noOfSameCamper !== b.noOfSameCamper){
+                return a.noOfSameCamper - b.noOfSameCamper;
+            }
+            return a.numberInDorm - b.numberInDorm
+        });
+
+    return sortedMaleDorms[0].dorm;
+}
+
+const addRoomToMaleCamper = async (
+    camperId: number,
+    maleDormId: number,
+): Promise<boolean> => {
+    try {
+        const result = await ycDb
+            .update(registrantsTable)
+            .set({ dormId: maleDormId })
+            .where(
+                eq(
+                    registrantsTable.registrantId,
+                    camperId,
+                )
+            );
+
+        return result.rowCount === 1;
+    } catch (e) {
+        logDbError(
+            `couldn't assign dorm ${maleDormId} to camper ${camperId}`,
+            e
+        );
+    }
+
+    return false;
+}
+
+const addMaleCamperToDorm = async (
+    camper: MaleUnhousedCamper,
+): Promise<boolean> => {
+    const maleDorms = await getMaleDorms();
+    if (maleDorms == null) return false;
+
+    const bestFitDorm = whichDormFitsCamper(
+        camper,
+        maleDorms
+    );
+    if (bestFitDorm == null) return false;
+
+    const isAdded = await addRoomToMaleCamper(
+        camper.camperId,
+        bestFitDorm.id
+    );
+    return isAdded;
+}
+
+export const assignCamperRoom = async (
+    registeredCamperDetails: RegisteredCamperDetails,
+    camperFamilyName: string,
+): Promise<boolean> => {
+    if (
+        // TODO, at time of writing, gender name in db is 'male'
+        registeredCamperDetails.genderName === 'male'
+    ) {
+        const isAdded = await addMaleCamperToDorm(
+            {
+                camperId: registeredCamperDetails.camperId,
+                branchName: registeredCamperDetails.branchName as BranchName,
+                fellowshipName: registeredCamperDetails.fellowshipName as FellowshipName,
+                familyName: camperFamilyName as FamilyName,
+            }
+        )
+
+        return isAdded;
+    } else if (
+        // TODO, at time of writing, gender name in db is 'female'
+        registeredCamperDetails.genderName === 'female'
+    ) {
+
+    }
+
     return false;
 }
