@@ -11,8 +11,6 @@ export const dormTable = pgTable(dormTN, {
         .references(
             () => genderTable.genderId
         ),
-    capacity: integer("capacity")
-        .notNull(),
 }, (table) => ({
     uniqueDormPerGender: unique()
         .on(

@@ -3,7 +3,7 @@ import { branchTable } from "../../schemas/branch-schema";
 import { fellowshipTable } from "../../schemas/fellowship-schema";
 import { RegistrantInsertEntity, registrantsTable } from "../../schemas/registrants-schema";
 import { unitTable } from "../../schemas/unit-schema";
-import { and, eq, ilike, isNotNull, isNull } from "drizzle-orm";
+import { and, eq, ilike, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { capitalize, logDbError, sendEmail } from "../../util/helpers";
 import { genderTable } from "../../schemas/gender-schema";
 import { familyTable, familyTableName } from "../../schemas/family-schema";
@@ -599,6 +599,7 @@ class MaleDorm {
 
 // TODO matches db entry at time of writing
 const idMaleGender = 1;
+const idFemaleGender = 2;
 
 const fetchHousedMaleCampers = async () => {
     try {
@@ -689,7 +690,7 @@ const getMaleDorms = async (
  * if there's a tie, smallest dorm wins.
  * if still tied, returns any of the smallest dorms.
  */
-const whichDormFitsCamper = (
+const whichDormFitsMaleCamper = (
     camper: MaleUnhousedCamper,
     maleDorms: MaleDorm[],
 ): MaleDorm | null => {
@@ -743,7 +744,7 @@ const addMaleCamperToDorm = async (
     const maleDorms = await getMaleDorms();
     if (maleDorms == null) return false;
 
-    const bestFitDorm = whichDormFitsCamper(
+    const bestFitDorm = whichDormFitsMaleCamper(
         camper,
         maleDorms
     );
@@ -753,6 +754,200 @@ const addMaleCamperToDorm = async (
         camper.camperId,
         bestFitDorm.id
     );
+    return isAdded;
+}
+
+interface FemaleUnhousedCamper {
+    camperId: number;
+    fellowshipName: FellowshipName;
+    branchName: BranchName;
+    familyName: FamilyName;
+}
+
+class FemaleDorm {
+    id: number;
+    name: string;
+    members: FemaleUnhousedCamper[];
+
+    constructor(
+        id: number,
+        name: string,
+        members: FemaleUnhousedCamper[]
+    ) {
+        this.id = id;
+        this.name = name;
+        this.members = members;
+    }
+
+    addMember(
+        camper: FemaleUnhousedCamper,
+    ) {
+        this.members.push(
+            camper
+        );
+    }
+
+    howMany(
+        femaleUnhousedCamper: FemaleUnhousedCamper
+    ): number {
+        return this.members.filter(o =>
+            o.branchName === femaleUnhousedCamper.branchName &&
+            o.familyName === femaleUnhousedCamper.familyName &&
+            o.fellowshipName === femaleUnhousedCamper.fellowshipName
+        ).length;
+    }
+}
+
+const fetchHousedFemaleCampers = async () => {
+    try {
+        return await ycDb
+            .select({
+                camperId: registrantsTable.registrantId,
+                fellowshipName: fellowshipTable.fellowshipName,
+                branchName: branchTable.branchName,
+                familyName: familyTable.familyName,
+                dormId: registrantsTable.dormId,
+            })
+            .from(registrantsTable)
+            .innerJoin(
+                fellowshipTable,
+                eq(registrantsTable.fellowshipId, fellowshipTable.fellowshipId)
+            )
+            .innerJoin(
+                branchTable,
+                eq(registrantsTable.branchId, branchTable.branchId)
+            )
+            .innerJoin(
+                familyTable,
+                eq(registrantsTable.familyId, familyTable.familyId)
+            )
+            .where(
+                and(
+                    eq(registrantsTable.genderId, idFemaleGender),
+                    isNotNull(registrantsTable.dormId),
+                    eq(registrantsTable.isAvailable, true),
+                )
+            );
+    } catch (e) {
+        logDbError("couldn't fetch housed female campers", e);
+    }
+    return null;
+};
+
+const getFemaleDorms =  async (
+
+): Promise<FemaleDorm[] | null> => { 
+    try {
+        const dormRows = await ycDb
+            .select()
+            .from(dormTable)
+            .where(
+                and(
+                    eq(
+                        dormTable.genderId, 
+                        idFemaleGender
+                    ),
+                    inArray(
+                        sql`lower(${dormTable.dormName})`,
+                        ['majestic', 'imperial', 'royale']
+                    ),
+                )
+            );
+
+        const housedFemales = await fetchHousedFemaleCampers();
+        if (housedFemales == null) return null;
+
+
+        return dormRows.map(
+                r => new FemaleDorm(
+                    r.dormId,
+                    r.dormName,
+                    housedFemales
+                        .filter(f => f.dormId === r.dormId)
+                        .map(f => ({
+                            camperId: f.camperId,
+                            fellowshipName: f.fellowshipName as FellowshipName,
+                            branchName: f.branchName as BranchName,
+                            familyName: f.familyName as FamilyName,
+                        }))
+                )
+        );
+    } catch (e) {
+        logDbError("couldn't fetch female rooms", e);
+    }
+    return null;
+}
+
+const getBestFitDormFemaleCamper = (
+    camper: FemaleUnhousedCamper,
+    femaleDorms: FemaleDorm[],
+): FemaleDorm | null => {
+    if (femaleDorms.length === 0) return null;
+
+    const sortedDorms = femaleDorms
+        .map(d => ({
+            dorm: d,
+            noOfSameCamper: d.howMany(camper),
+            numberInDorm: d.members.length,
+        }))
+        .sort((a, b) => {
+            if (a.noOfSameCamper !== b.noOfSameCamper) {
+                return a.noOfSameCamper - b.noOfSameCamper;
+            }
+
+            return a.numberInDorm - b.numberInDorm;
+        })
+
+    return sortedDorms[0].dorm;
+}
+
+
+const addDormToFemaleCamper = async (
+    camperId: number,
+    femaleDormId: number
+): Promise<boolean> => {
+    try {
+        const result = await ycDb
+        .update(registrantsTable)
+        .set({ dormId: femaleDormId })
+        .where(
+            eq(
+                registrantsTable.registrantId,
+                camperId,
+            )
+        );
+
+    return result.rowCount === 1;
+
+    } catch (e) {
+        logDbError(
+            `couldn't assign dorm ${femaleDormId} to ${camperId}`,
+            e
+        );
+    }
+
+    return false;
+}
+
+
+const addFemaleCamperToDorm = async (
+    camper: FemaleUnhousedCamper,
+): Promise<boolean> => {
+    const femaleDorms = await getFemaleDorms();
+    if (femaleDorms == null) return false;
+
+    const bestFitDorm = getBestFitDormFemaleCamper(
+        camper,
+        femaleDorms,
+    );
+
+    if (bestFitDorm == null) return false;
+
+    const isAdded = await addDormToFemaleCamper(
+        camper.camperId,
+        bestFitDorm.id,
+    );
+
     return isAdded;
 }
 
@@ -779,6 +974,15 @@ export const assignCamperRoom = async (
         registeredCamperDetails.genderName === 'female'
     ) {
 
+        const isAdded = await addFemaleCamperToDorm(
+            {
+                camperId: registeredCamperDetails.camperId,
+                branchName: registeredCamperDetails.branchName as BranchName,
+                fellowshipName: registeredCamperDetails.fellowshipName as FellowshipName,
+                familyName: camperFamilyName as FamilyName,
+            }
+        )
+        return isAdded;
     }
 
     return false;
