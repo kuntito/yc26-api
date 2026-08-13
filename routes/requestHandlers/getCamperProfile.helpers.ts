@@ -9,6 +9,7 @@ import { CamperProfile, CoordinatorDetails } from "./getCamperProfile.rh";
 import { logDbError } from "../../util/helpers";
 import { familyTable } from "../../schemas/family-schema";
 import { coordinatorsTable } from "../../schemas/coordinators-schema";
+import { dormTable } from "../../schemas/dorm-schema";
 
 
 export type GetCamperProfileResult =
@@ -142,6 +143,7 @@ const getCamperProfile = async (
                 isRegPhoneNumber: sql<boolean>`${registrantsTable.phoneNumber} IS NOT NULL`,
                 familyName: familyTable.familyName,
                 familyInfoMdText: familyTable.familyInfo,
+                roomName: dormTable.dormName,
             })
             .from(registrantsTable)
             .innerJoin(
@@ -177,6 +179,13 @@ const getCamperProfile = async (
                 eq(
                     registrantsTable.familyId,
                     familyTable.familyId,
+                )
+            )
+            .leftJoin(
+                dormTable,
+                eq(
+                    registrantsTable.dormId,
+                    dormTable.dormId,
                 )
             )
             .where(
