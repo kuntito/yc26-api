@@ -17,6 +17,8 @@ export const surveyResponseTable = pgTable(surveyResponseTableName, {
     createdAt: timestamp("created_at")
         .defaultNow()
         .notNull(),
+    submissionId: text("submission_id")
+        .notNull(),
 });
 
 export type SurveyResponseEntity = typeof surveyResponseTable.$inferSelect;

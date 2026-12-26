@@ -3,6 +3,7 @@ import { surveyResponseTable } from "../../schemas/surveyResponse-schema";
 import { isValidId, logDbError, removeExtraSpaces } from "../../util/helpers";
 import { ValidationResult } from "../../util/types";
 import { SubmitSurveyResponseRequest } from "./submitSurveyResponse.types";
+import crypto from "crypto";
 
 
 export const validateSurveyResponse = (
@@ -69,10 +70,13 @@ export const insertSurveyResponses = async (
     details: SubmitSurveyResponseRequest,
 ): Promise<boolean> => {
     try {
+        const submissionId = crypto.randomUUID();
+
         await ycDb
             .insert(surveyResponseTable)
             .values(
                 details.answers.map(a => ({
+                    submissionId: submissionId,
                     ibadanBranchId: details.ibadanBranchId,
                     questionId: a.questionId,
                     answer: a.answer,
