@@ -1,10 +1,14 @@
 import { pgTable, serial, integer, text, timestamp } from "drizzle-orm/pg-core";
 import { surveyQuestionTable } from "./surveyQuestion-schema";
+import { ibadanBranchTable } from "./ibadanBranch-schema";
 
 export const surveyResponseTableName = 'survey_response';
 export const surveyResponseTable = pgTable(surveyResponseTableName, {
     responseId: serial("id")
         .primaryKey(),
+    ibadanBranchId: integer("ibadan_branch_id")
+        .notNull()
+        .references(() => ibadanBranchTable.ibadanBranchId),
     questionId: integer("question_id")
         .notNull()
         .references(() => surveyQuestionTable.questionId),

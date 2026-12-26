@@ -7,6 +7,7 @@ import { getCoordRegDropdownsRh } from "./requestHandlers/getCoordRegDropdowns";
 import { registerCoordinatorRh } from "./requestHandlers/registerCoordinator.rh";
 import { addPhoneNumberRh } from "./requestHandlers/addPhoneNumber.rh";
 import { getSurveyQuestionsRh } from "./requestHandlers/getSurveyQuestions.rh";
+import { submitSurveyResponseRh } from "./requestHandlers/submitSurveyResponse.rh";
 
 const yc26Router = express.Router();
 
@@ -50,9 +51,9 @@ yc26Router.get(
     getSurveyQuestionsRh
 )
 
-// yc26Router.post(
-//     '/survey/respond',
-//     submitSurveyResponseRh
-// )
+yc26Router.post(
+    '/survey/respond',
+    submitSurveyResponseRh
+)
 
 export default yc26Router;
