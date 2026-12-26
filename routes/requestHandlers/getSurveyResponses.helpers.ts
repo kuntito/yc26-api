@@ -12,6 +12,7 @@ export const getSurveyResponses = async (): Promise<SurveyResponseItem[] | null>
         const rows = await ycDb
             .select({
                 responseId: surveyResponseTable.responseId,
+                submissionId: surveyResponseTable.submissionId,
                 ibadanBranchId: surveyResponseTable.ibadanBranchId,
                 branchName: ibadanBranchTable.ibadanBranchName,
                 questionText: surveyQuestionTable.questionText,
@@ -30,6 +31,7 @@ export const getSurveyResponses = async (): Promise<SurveyResponseItem[] | null>
 
         return rows.map(r => ({
             responseId: r.responseId,
+            submissionId: r.submissionId,
             ibadanBranchId: r.ibadanBranchId,
             branchName: r.branchName,
             questionText: r.questionText,
